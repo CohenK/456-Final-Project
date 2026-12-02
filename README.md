@@ -1,10 +1,10 @@
 # Bank Customer Churn Prediction
 
-Predicting which bank customers will leave, and comparing 10 classification models, from a majority-class baseline to XGBoost, on how well they actually find churners.
+Predicting which bank customers will leave, and comparing 14 classification models, from a majority-class baseline to XGBoost and neural networks, on how well they actually find churners.
 
 **CECS 456 (Machine Learning), CSULB, Fall 2026**
 
-> **Status:** in progress. A neural network comparison, decision-threshold tuning, class-weight tuning and a `ZeroBalance` feature are being added.
+> **Status:** in progress. Decision-threshold tuning and class-weight tuning are being added.
 
 ## Why this problem
 
@@ -17,7 +17,7 @@ Kaggle's public [Churn Modelling dataset](https://www.kaggle.com/datasets/shruti
 | Property | Value |
 |---|---|
 | Rows × columns | 10,000 × 14 |
-| Predictors used | 10 (credit score, geography, gender, age, tenure, balance, number of products, credit card, active member, salary) |
+| Predictors used | 10 (credit score, geography, gender, age, tenure, balance, number of products, credit card, active member, salary), plus 1 engineered feature (`ZeroBalance`) |
 | Dropped | `RowNumber`, `CustomerId`, `Surname` (identifiers with no predictive meaning) |
 | Target | `Exited` (1 = left, 0 = stayed) |
 | Class balance | 2,037 churners (20.4%) vs. 7,963 non-churners (79.6%) |
@@ -43,13 +43,13 @@ Favoring churners has limits. Every false alarm costs money and can annoy custom
 
 ## Approach
 
-- **Split:** stratified 80/20 train/test split (`random_state=42`). The test set was never used for model selection.
-- **Preprocessing:** one-hot encoding for `Geography` and `Gender`, and standard scaling fit on the training set only.
-- **Imbalance:** `class_weight="balanced"` for every model except the baseline. XGBoost uses `scale_pos_weight` (about 3.9) instead. See [Handling class imbalance](#handling-class-imbalance) below.
-- **Tuning:** `GridSearchCV` with 5-fold cross-validation, scored on churn F1.
+- **Split:** stratified 80/20 train/test split (`random_state=42`). The test set was not used to tune any tree or ensemble model. The neural network architectures were compared on it by hand, which is listed under [Limitations](#limitations-and-next-steps).
+- **Preprocessing:** one-hot encoding for `Geography` and `Gender`, a `ZeroBalance` flag (balance of exactly 0), and standard scaling fit on the training set only.
+- **Imbalance:** `class_weight="balanced"` for most models, and `class_weight={0: 1, 1: 3}` for one random forest. XGBoost uses `scale_pos_weight` (about 3.9) instead, and the neural networks use `pos_weight` with the same ratio. See [Handling class imbalance](#handling-class-imbalance) below.
+- **Tuning:** `GridSearchCV` with 5-fold cross-validation, scored on churn F1, for every tree and ensemble model. The neural networks use early stopping on a validation split taken from the training set.
 - **Metrics:** churn recall, precision and F1, ROC AUC, and the confusion matrix. Accuracy is reported but never relied on alone.
 
-**Models:** majority-class baseline, logistic regression, decision tree (unpruned, pre-pruned, post-pruned), random forest (default and tuned), bagging, AdaBoost and XGBoost. A neural network (MLP) is in progress.
+**Models:** majority-class baseline, logistic regression, decision tree (unpruned, pre-pruned, post-pruned), random forest (default, tuned, and tuned with a 1:3 class weight), bagging, AdaBoost, XGBoost, and three PyTorch neural networks (MLPs) trained with stochastic gradient descent: base, deep, and tapered.
 
 ### Handling class imbalance
 
@@ -62,17 +62,17 @@ Only about 1 in 5 customers churns, so an unweighted model can score well by mos
 | Churners (`Exited = 1`) | 2,037 | 10,000 / (2 × 2,037) ≈ **2.45** |
 | Stayers (`Exited = 0`) | 7,963 | 10,000 / (2 × 7,963) ≈ **0.63** |
 
-A missed churner therefore costs about **3.9×** as much as a false alarm on a stayer. This matches the `scale_pos_weight ≈ 3.9` (stayers ÷ churners) given to XGBoost, which has no `class_weight` parameter. Because the split is stratified, the training-set weights are essentially the same. No rows are added or removed; only the training penalty changes. For bagging, the weight is set on the base decision trees, since `BaggingClassifier` doesn't take `class_weight` itself.
+A missed churner therefore costs about **3.9×** as much as a false alarm on a stayer. This matches the `scale_pos_weight ≈ 3.9` (stayers ÷ churners) given to XGBoost, which has no `class_weight` parameter, and the `pos_weight` in the neural networks' loss. Because the split is stratified, the training-set weights are essentially the same. No rows are added or removed; only the training penalty changes. For bagging, the weight is set on the base decision trees, since `BaggingClassifier` doesn't take `class_weight` itself.
 
-**Effect on the results.** Weighting shifts the recall–precision tradeoff toward recall: the model finds more churners but also flags more customers who would have stayed. Logistic regression (0.70 recall, 0.39 precision) shows this clearly. Weighting mostly moves where the model draws the line between "churn" and "stay"; it doesn't make the model better at ranking customers by risk, so ROC AUC is expected to change little.
+**Effect on the results.** Weighting shifts the precision/recall tradeoff toward recall: the model finds more churners but also flags more customers who would have stayed. Logistic regression (0.71 recall, 0.39 precision) shows this clearly. Weighting mostly moves where the model draws the line between "churn" and "stay"; it doesn't make the model better at ranking customers by risk, so ROC AUC is expected to change little. The two tuned random forests show this directly. Grid search picked the same settings for both, so the weight is the only difference: the 1:3 weight and `"balanced"` (about 1:3.9) have nearly the same ROC AUC (0.865 vs. 0.864), but the lighter 1:3 weight trades recall (0.66 vs. 0.72) for precision (0.61 vs. 0.54).
 
 **Why favor churners.** Missing a churner is the costly error (see [Why churners matter more than stayers](#why-churners-matter-more-than-stayers)). `"balanced"` is a reasonable default, not necessarily the best weight. Other `class_weight` options considered:
 
 | Setting | What it does |
 |---|---|
 | `None` (default) | Every row counts equally; the model leans toward the majority class |
-| `"balanced"` | Weights set automatically from class sizes (used here) |
-| Custom dict, e.g. `{0: 1, 1: 3}` | Sets the penalty directly, e.g. from the real cost of losing a customer vs. a retention call |
+| `"balanced"` | Weights set automatically from class sizes (used for most models) |
+| Custom dict, e.g. `{0: 1, 1: 3}` | Sets the penalty directly, e.g. from the real cost of losing a customer vs. a retention call (used for one random forest) |
 | `"balanced_subsample"` | Random forest / extra trees only; recomputes the weights on each tree's bootstrap sample |
 
 ## Results
@@ -81,38 +81,44 @@ Test set: 2,000 customers, 407 of them churners.
 
 | Model | Test accuracy | Churn recall | Churn precision | Churn F1 | ROC AUC |
 |---|---|---|---|---|---|
-| Baseline (always "stayed") | 0.797 | 0.00 | 0.00 | 0.00 | — |
-| Logistic regression | 0.714 | 0.70 | 0.39 | 0.50 | 0.777 |
-| Decision tree (unpruned) | 0.772 | 0.46 | 0.44 | 0.45 | 0.655 |
-| Decision tree (pre-pruned, `max_depth=6`) | 0.759 | 0.77 | 0.45 | 0.56 | 0.833 |
-| Decision tree (post-pruned, `ccp_alpha≈0.0011`) | 0.761 | **0.78** | 0.45 | 0.57 | 0.852 |
-| Random forest (default) | **0.860** | 0.44 | **0.78** | 0.56 | 0.851 |
-| Random forest (tuned) | 0.845 | 0.64 | 0.61 | 0.62 | **0.864** |
-| Bagging | 0.850 | 0.62 | 0.63 | **0.63** | 0.851 |
+| Baseline (always "stayed") | 0.797 | 0.00 | 0.00 | 0.00 | 0.500 |
+| Logistic regression | 0.715 | 0.71 | 0.39 | 0.50 | 0.777 |
+| Decision tree (unpruned) | 0.772 | 0.45 | 0.44 | 0.45 | 0.653 |
+| Decision tree (pre-pruned, `max_depth=6`) | 0.758 | 0.77 | 0.45 | 0.56 | 0.831 |
+| Decision tree (post-pruned, `ccp_alpha≈0.0011`) | 0.761 | 0.78 | 0.45 | 0.57 | 0.852 |
+| Random forest (default) | 0.844 | 0.59 | 0.62 | 0.60 | 0.853 |
+| Random forest (tuned) | 0.820 | 0.72 | 0.54 | 0.62 | 0.864 |
+| Random forest (tuned, class weight 1:3) | 0.844 | 0.66 | 0.61 | **0.63** | **0.865** |
+| Bagging | **0.850** | 0.62 | **0.63** | **0.63** | 0.851 |
 | AdaBoost | 0.784 | 0.72 | 0.48 | 0.58 | 0.838 |
-| XGBoost | 0.816 | 0.69 | 0.54 | 0.60 | 0.849 |
-| Neural network (MLP) | _in progress_ | | | | |
+| XGBoost | 0.807 | 0.71 | 0.52 | 0.60 | 0.858 |
+| Neural network, base (3 × 12) | 0.790 | 0.76 | 0.49 | 0.59 | 0.863 |
+| Neural network, deep (5 × 12) | 0.792 | 0.78 | 0.49 | 0.60 | 0.863 |
+| Neural network, tapered (12-8-4) | 0.764 | **0.80** | 0.45 | 0.58 | 0.860 |
 
 ## Key findings
 
-1. **Accuracy is misleading here.** The baseline scores 79.7% accuracy while catching zero churners. The default random forest has the best accuracy (86.0%) but finds only 44% of churners.
-2. **The unpruned tree overfits badly.** It scores 100% training accuracy but 77.2% on test data, with 46% churn recall. Cross-validated pruning raised churn recall to 78% and cut the train–test gap from 0.228 to 0.010.
-3. **Ensembles give the best balance.** Bagging has the best churn F1 (0.63) and the tuned random forest the best ROC AUC (0.864).
-4. **The top models are statistically close.** The ROC AUCs of the top six models fall within about 0.03 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
-5. **Model choice depends on the business cost.** If missing a churner is expensive, the post-pruned tree (78% recall) may be preferable. If retention outreach is expensive, the tuned forest or bagging gives fewer false alarms.
+1. **Accuracy is misleading here.** The baseline scores 79.7% accuracy while catching zero churners. The default random forest has higher accuracy than the tuned forest (84.4% vs. 82.0%) but finds fewer churners (59% vs. 72%).
+2. **The unpruned tree overfits badly.** It scores 100% training accuracy but 77.2% on test data, with 45% churn recall. Cross-validated pruning raised churn recall to 78% and cut the generalization error from 0.229 to 0.010.
+3. **Ensembles give the best balance.** The random forest with a 1:3 class weight and bagging tie for the best churn F1 (0.63), and the weighted forest has the best ROC AUC (0.865).
+4. **Neural networks didn't beat the trees.** The three networks reach ROC AUC 0.860 to 0.863, close to the tuned forests, but their best churn F1 (0.60) is below the best tree ensembles (0.63). Adding one feature (`ZeroBalance`) reordered the three networks, so the differences between the architectures look like noise rather than real differences.
+5. **Zero-balance customers churn less, but flagging them doesn't help the models.** 36% of customers have a balance of exactly 0, and they churn at 13.8% vs. 24.1% for everyone else. Adding a `ZeroBalance` flag changed churn F1 and ROC AUC by 0.02 or less for every tree and ensemble model, since a tree can already split `Balance` at 0.
+6. **The top models are statistically close.** The ROC AUCs of the top nine models (from bagging at 0.851 to the weighted forest at 0.865) fall within about 0.014 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
+7. **Model choice depends on the business cost.** If missing a churner is expensive, the tapered network (80% recall) or the post-pruned tree (78%) may be preferable, at the cost of more false alarms (precision 0.45). If retention outreach is expensive, the weighted random forest or bagging gives fewer false alarms (precision 0.61 to 0.63).
 
 ## Limitations and next steps
 
 - The dataset was assembled for teaching and may not reflect real customer behavior, so conclusions apply to this dataset only.
-- Every model uses the default 0.5 decision threshold. Tuning the threshold with cross-validation is the clearest next step. Class weights and the threshold move the same recall–precision tradeoff, so the threshold will be tuned with the weights held fixed, checking precision as well as recall to avoid flagging nearly everyone.
-- `"balanced"` was used without comparing alternatives. Adding `class_weight` to the `GridSearchCV` grid (for example `[None, "balanced", {0: 1, 1: 2}, {0: 1, 1: 3}, {0: 1, 1: 5}]`, scored on churn F1) would let cross-validation choose the weight, and `"balanced_subsample"` is worth trying on the tuned random forest.
-- **Planned feature: `ZeroBalance`.** A large share of customers have a balance of exactly 0. A binary flag (`df["ZeroBalance"] = (df["Balance"] == 0).astype(int)`, added before the split) would let models treat "no money in the account" as its own group rather than the low end of a continuous value. The churn rate per group will be checked first (`df.groupby("ZeroBalance")["Exited"].mean()`).
+- Every model uses the default 0.5 decision threshold. Tuning the threshold with cross-validation is the clearest next step. Class weights and the threshold move the same precision/recall tradeoff, so the threshold will be tuned with the weights held fixed, checking precision as well as recall to avoid flagging nearly everyone.
+- Only two class weights have been compared (`"balanced"` and `{0: 1, 1: 3}`, on the random forest). Adding `class_weight` to the `GridSearchCV` grid (for example `[None, "balanced", "balanced_subsample", {0: 1, 1: 2}, {0: 1, 1: 3}, {0: 1, 1: 5}]`, scored on churn F1) would let cross-validation choose the weight.
+- The neural network architectures were compared on the test set rather than by cross-validation. A fair final choice would compare them on the validation split taken from the training set.
 - Results come from a single train/test split. Repeated or nested cross-validation would give confidence intervals for the comparisons.
+- Results depend on package versions. Rerunning the same code with newer pandas, scikit-learn and XGBoost changed several tree model results. Pinning the package versions would make reruns match.
 
 ## Run it
 
 ```bash
-pip install pandas numpy scikit-learn xgboost matplotlib jupyter
+pip install pandas numpy scikit-learn xgboost matplotlib torch jupyter
 jupyter notebook churn.ipynb
 ```
 
