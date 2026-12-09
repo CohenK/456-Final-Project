@@ -137,7 +137,7 @@ Test set: 2,000 customers, 407 of them churners.
 
 ```bash
 pip install pandas numpy scikit-learn xgboost matplotlib torch jupyter
-jupyter notebook churn.ipynb
+jupyter notebook FinalProject.ipynb
 ```
 
 Note: `Churn_Modelling.xls` is a CSV file despite its extension, and the notebook reads it with `pd.read_csv`.
@@ -146,5 +146,5 @@ Note: `Churn_Modelling.xls` is a CSV file despite its extension, and the noteboo
 
 | File | Contents |
 |---|---|
-| `churn.ipynb` | Full pipeline: data checks, preprocessing, all models, ROC plot and comparison |
+| `FinalProject.ipynb` | Full pipeline: data checks, preprocessing, all models, ROC plot and comparison |
 | `Churn_Modelling.xls` | Dataset (CSV format) |
