@@ -1,10 +1,20 @@
 # Bank Customer Churn Prediction
 
-Predicting which bank customers will leave, and comparing 14 classification models, from a majority-class baseline to XGBoost and neural networks, on how well they actually find churners.
+Predicting which bank customers will leave, and comparing 17 classification models, from a majority-class baseline to XGBoost and neural networks, on how well they actually find churners.
 
 **CECS 456 (Machine Learning), CSULB, Fall 2026**
 
-> **Status:** in progress. Decision-threshold tuning and class-weight tuning are being added.
+> **Status:** final project submission. 
+
+## AI use disclosure
+
+Claude was used for parts of this assignment:
+
+- **Applying course material:** cross referencing earlier homework assignments from this course to help apply those methods to this project.
+- **Checking outputs:** double checking whether the model outputs and results looked correct.
+- **Debugging:** helping debug the code in the notebook.
+- **Formatting graphs:** helping format the graphs in the notebook.
+- **Formatting this README:** organizing and formatting the write up, since there was a lot of data to transfer from the notebook into it.
 
 ## Why this problem
 
@@ -44,12 +54,13 @@ Favoring churners has limits. Every false alarm costs money and can annoy custom
 ## Approach
 
 - **Split:** stratified 80/20 train/test split (`random_state=42`). The test set was not used to tune any tree or ensemble model. The neural network architectures were compared on it by hand, which is listed under [Limitations](#limitations-and-next-steps).
+- **EDA and data checks:** feature distributions, churn rate by feature, an IQR outlier check (outliers kept, since the 4-product and very low credit score outliers all churned), and duplicate and valid-range checks (no problems found).
 - **Preprocessing:** one-hot encoding for `Geography` and `Gender`, a `ZeroBalance` flag (balance of exactly 0), and standard scaling fit on the training set only.
-- **Imbalance:** `class_weight="balanced"` for most models, and `class_weight={0: 1, 1: 3}` for one random forest. XGBoost uses `scale_pos_weight` (about 3.9) instead, and the neural networks use `pos_weight` with the same ratio. See [Handling class imbalance](#handling-class-imbalance) below.
-- **Tuning:** `GridSearchCV` with 5-fold cross-validation, scored on churn F1, for every tree and ensemble model. The neural networks use early stopping on a validation split taken from the training set.
+- **Imbalance:** `class_weight="balanced"` for most models, and `class_weight={0: 1, 1: 3}` for one random forest. XGBoost uses `scale_pos_weight` (about 3.9) instead, and the neural networks use `pos_weight` with the same ratio. Tuned Naive Bayes uses 50/50 class priors instead. See [Handling class imbalance](#handling-class-imbalance) below.
+- **Tuning:** `GridSearchCV` with 5-fold cross-validation, scored on churn F1, for every model except the baseline and the neural networks. The neural networks use early stopping on a validation split taken from the training set.
 - **Metrics:** churn recall, precision and F1, ROC AUC, and the confusion matrix. Accuracy is reported but never relied on alone.
 
-**Models:** majority-class baseline, logistic regression, decision tree (unpruned, pre-pruned, post-pruned), random forest (default, tuned, and tuned with a 1:3 class weight), bagging, AdaBoost, XGBoost, and three PyTorch neural networks (MLPs) trained with stochastic gradient descent: base, deep, and tapered.
+**Models:** majority-class baseline, logistic regression (default, and tuned with L1/L2 regularization), Naive Bayes (default and tuned), SVM (tuned), decision tree (unpruned, pre-pruned, post-pruned), random forest (default, tuned, and tuned with a 1:3 class weight), bagging, AdaBoost, XGBoost, and three PyTorch neural networks (MLPs) trained with stochastic gradient descent: base, deep, and tapered.
 
 ### Handling class imbalance
 
@@ -83,6 +94,10 @@ Test set: 2,000 customers, 407 of them churners.
 |---|---|---|---|---|---|
 | Baseline (always "stayed") | 0.797 | 0.00 | 0.00 | 0.00 | 0.500 |
 | Logistic regression | 0.715 | 0.71 | 0.39 | 0.50 | 0.777 |
+| Logistic regression (tuned, L1, `C=0.01`) | 0.707 | 0.74 | 0.39 | 0.51 | 0.780 |
+| Naive Bayes (default) | 0.810 | 0.39 | 0.54 | 0.45 | 0.757 |
+| Naive Bayes (tuned, 50/50 priors) | 0.700 | 0.63 | 0.36 | 0.46 | 0.757 |
+| SVM (RBF kernel, `C=1`) | 0.792 | 0.75 | 0.49 | 0.59 | 0.852 |
 | Decision tree (unpruned) | 0.772 | 0.45 | 0.44 | 0.45 | 0.653 |
 | Decision tree (pre-pruned, `max_depth=6`) | 0.758 | 0.77 | 0.45 | 0.56 | 0.831 |
 | Decision tree (post-pruned, `ccp_alpha≈0.0011`) | 0.761 | 0.78 | 0.45 | 0.57 | 0.852 |
@@ -102,9 +117,12 @@ Test set: 2,000 customers, 407 of them churners.
 2. **The unpruned tree overfits badly.** It scores 100% training accuracy but 77.2% on test data, with 45% churn recall. Cross-validated pruning raised churn recall to 78% and cut the generalization error from 0.229 to 0.010.
 3. **Ensembles give the best balance.** The random forest with a 1:3 class weight and bagging tie for the best churn F1 (0.63), and the weighted forest has the best ROC AUC (0.865).
 4. **Neural networks didn't beat the trees.** The three networks reach ROC AUC 0.860 to 0.863, close to the tuned forests, but their best churn F1 (0.60) is below the best tree ensembles (0.63). Adding one feature (`ZeroBalance`) reordered the three networks, so the differences between the architectures look like noise rather than real differences.
-5. **Zero-balance customers churn less, but flagging them doesn't help the models.** 36% of customers have a balance of exactly 0, and they churn at 13.8% vs. 24.1% for everyone else. Adding a `ZeroBalance` flag changed churn F1 and ROC AUC by 0.02 or less for every tree and ensemble model, since a tree can already split `Balance` at 0.
-6. **The top models are statistically close.** The ROC AUCs of the top nine models (from bagging at 0.851 to the weighted forest at 0.865) fall within about 0.014 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
-7. **Model choice depends on the business cost.** If missing a churner is expensive, the tapered network (80% recall) or the post-pruned tree (78%) may be preferable, at the cost of more false alarms (precision 0.45). If retention outreach is expensive, the weighted random forest or bagging gives fewer false alarms (precision 0.61 to 0.63).
+5. **Nonlinear models beat linear ones.** The trees, ensembles, RBF SVM (ROC AUC 0.852), and neural networks all beat logistic regression (0.780 tuned) and Naive Bayes (0.757). Churn depends on the features in nonlinear ways: customers with 2 products churn at 7.6%, but those with 1 churn at 27.7% and those with 3 or 4 at 83% to 100%, a pattern a straight-line model can't represent.
+6. **What drives churn in this data.** Age and number of products matter most (shuffling either drops the weighted forest's ROC AUC by about 0.11 to 0.12), followed by activity, being in Germany, and balance. Credit score, salary, tenure, and credit card ownership barely matter, and L1 regularization set the last three (plus Spain) to exactly 0 in logistic regression. These are the features the models rely on, not proof of why customers leave.
+7. **Zero-balance customers churn less, but flagging them doesn't help the models.** 36% of customers have a balance of exactly 0, and they churn at 13.8% vs. 24.1% for everyone else. Adding a `ZeroBalance` flag changed churn F1 and ROC AUC by 0.02 or less for every tree and ensemble model, since a tree can already split `Balance` at 0.
+8. **The top models are statistically close.** The ROC AUCs of the top ten models (from bagging at 0.851 to the weighted forest at 0.865) fall within about 0.014 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
+9. **Speed isn't the deciding factor.** Every model trains in under 6 seconds and scores 2,000 customers in under a third of a second. Naive Bayes and logistic regression are fastest, the neural networks are slowest to train, and the SVM is slowest to predict (308 ms).
+10. **Model choice depends on the business cost.** If missing a churner is expensive, the tapered network (80% recall) or the post-pruned tree (78%) may be preferable, at the cost of more false alarms (precision 0.45). If retention outreach is expensive, the weighted random forest or bagging gives fewer false alarms (precision 0.61 to 0.63).
 
 ## Limitations and next steps
 
