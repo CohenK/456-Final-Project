@@ -15,6 +15,8 @@ Claude was used for parts of this assignment:
 - **Debugging:** helping debug the code in the notebook.
 - **Formatting graphs:** helping format the graphs in the notebook.
 - **Formatting this README:** organizing and formatting the write up, since there was a lot of data to transfer from the notebook into it.
+- **Choosing and implementing an improvement:** Claude was consulted on which model improvement technique would be most effective, recommended decision threshold tuning, and provided the suggested implementation used in the Decision Threshold Tuning section of the notebook. We reviewed the method and results.
+- **Report:** drafting and editing the final report from the notebook results and the project check-in.
 
 ## Why this problem
 
