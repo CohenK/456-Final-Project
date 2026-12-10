@@ -1,0 +1,10 @@
+# Python 3.10. These are the versions used to produce the committed notebook outputs.
+# Non-neural-network results reproduce exactly with these versions.
+# Neural network results can still differ by about 0.01 between operating systems/CPUs.
+numpy==2.2.6
+pandas==2.3.3
+scikit-learn==1.7.2
+xgboost==3.2.0
+torch==2.5.1
+matplotlib==3.10.9
+jupyter
