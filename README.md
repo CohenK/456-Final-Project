@@ -78,7 +78,7 @@ Only about 1 in 5 customers churns, so an unweighted model can score well by mos
 
 A missed churner therefore costs about **3.9×** as much as a false alarm on a stayer. This matches the `scale_pos_weight ≈ 3.9` (stayers ÷ churners) given to XGBoost, which has no `class_weight` parameter, and the `pos_weight` in the neural networks' loss. Because the split is stratified, the training-set weights are essentially the same. No rows are added or removed; only the training penalty changes. For bagging, the weight is set on the base decision trees, since `BaggingClassifier` doesn't take `class_weight` itself.
 
-**Effect on the results.** Weighting shifts the precision/recall tradeoff toward recall: the model finds more churners but also flags more customers who would have stayed. Logistic regression (0.71 recall, 0.39 precision) shows this clearly. Weighting mostly moves where the model draws the line between "churn" and "stay"; it doesn't make the model better at ranking customers by risk, so ROC AUC is expected to change little. The two tuned random forests show this directly. Grid search picked the same settings for both, so the weight is the only difference: the 1:3 weight and `"balanced"` (about 1:3.9) have nearly the same ROC AUC (0.865 vs. 0.864), but the lighter 1:3 weight trades recall (0.66 vs. 0.72) for precision (0.61 vs. 0.54).
+**Effect on the results.** Weighting shifts the precision/recall tradeoff toward recall: the model finds more churners but also flags more customers who would have stayed. Logistic regression (0.71 recall, 0.39 precision) shows this clearly. Weighting mostly moves where the model draws the line between "churn" and "stay"; it doesn't make the model better at ranking customers by risk, so ROC AUC is expected to change little. The two tuned random forests show this: the 1:3 weight and `"balanced"` (about 1:3.9) have nearly the same ROC AUC (0.867 vs. 0.866), but the lighter 1:3 weight trades recall (0.65 vs. 0.70) for precision (0.60 vs. 0.58). Grid search picked slightly different depths and tree counts for the two, so the weight isn't the only difference between them.
 
 **Why favor churners.** Missing a churner is the costly error (see [Why churners matter more than stayers](#why-churners-matter-more-than-stayers)). `"balanced"` is a reasonable default, not necessarily the best weight. Other `class_weight` options considered:
 
@@ -101,32 +101,34 @@ Test set: 2,000 customers, 407 of them churners.
 | Naive Bayes (default) | 0.810 | 0.39 | 0.54 | 0.45 | 0.757 |
 | Naive Bayes (tuned, 50/50 priors) | 0.700 | 0.63 | 0.36 | 0.46 | 0.757 |
 | SVM (RBF kernel, `C=1`) | 0.792 | 0.75 | 0.49 | 0.59 | 0.852 |
-| Decision tree (unpruned) | 0.772 | 0.45 | 0.44 | 0.45 | 0.653 |
+| Decision tree (unpruned) | 0.777 | 0.46 | 0.45 | 0.46 | 0.659 |
 | Decision tree (pre-pruned, `max_depth=6`) | 0.758 | 0.77 | 0.45 | 0.56 | 0.831 |
 | Decision tree (post-pruned, `ccp_alpha≈0.0011`) | 0.761 | 0.78 | 0.45 | 0.57 | 0.852 |
-| Random forest (default) | 0.844 | 0.59 | 0.62 | 0.60 | 0.853 |
-| Random forest (tuned) | 0.820 | 0.72 | 0.54 | 0.62 | 0.864 |
-| Random forest (tuned, class weight 1:3) | 0.844 | 0.66 | 0.61 | **0.63** | **0.865** |
-| Bagging | **0.850** | 0.62 | **0.63** | **0.63** | 0.851 |
+| Random forest (default) | **0.863** | 0.44 | **0.80** | 0.57 | 0.855 |
+| Random forest (tuned) | 0.837 | 0.70 | 0.58 | **0.64** | 0.866 |
+| Random forest (tuned, class weight 1:3) | 0.841 | 0.65 | 0.60 | 0.62 | 0.867 |
+| Bagging | 0.833 | 0.68 | 0.58 | 0.62 | 0.853 |
 | AdaBoost | 0.784 | 0.72 | 0.48 | 0.58 | 0.838 |
-| XGBoost | 0.807 | 0.71 | 0.52 | 0.60 | 0.858 |
-| Neural network, base (3 × 12) | 0.790 | 0.76 | 0.49 | 0.59 | 0.863 |
-| Neural network, deep (5 × 12) | 0.792 | 0.78 | 0.49 | 0.60 | 0.863 |
+| XGBoost | 0.798 | 0.76 | 0.50 | 0.60 | **0.871** |
+| Neural network, base (3 × 12) | 0.789 | 0.77 | 0.49 | 0.60 | 0.863 |
+| Neural network, deep (5 × 12) | 0.782 | 0.76 | 0.48 | 0.59 | 0.863 |
 | Neural network, tapered (12-8-4) | 0.764 | **0.80** | 0.45 | 0.58 | 0.860 |
+
+All values are at the default 0.5 cutoff and come from one complete run of the notebook. Neural network values can shift by about 0.01 on a different computer.
 
 ## Key findings
 
-1. **Accuracy is misleading here.** The baseline scores 79.7% accuracy while catching zero churners. The default random forest has higher accuracy than the tuned forest (84.4% vs. 82.0%) but finds fewer churners (59% vs. 72%).
-2. **The unpruned tree overfits badly.** It scores 100% training accuracy but 77.2% on test data, with 45% churn recall. Cross-validated pruning raised churn recall to 78% and cut the generalization error from 0.229 to 0.010.
-3. **Ensembles give the best balance.** The random forest with a 1:3 class weight and bagging tie for the best churn F1 (0.63), and the weighted forest has the best ROC AUC (0.865).
-4. **Neural networks didn't beat the trees.** The three networks reach ROC AUC 0.860 to 0.863, close to the tuned forests, but their best churn F1 (0.60) is below the best tree ensembles (0.63). Adding one feature (`ZeroBalance`) reordered the three networks, so the differences between the architectures look like noise rather than real differences.
+1. **Accuracy is misleading here.** The baseline scores 79.7% accuracy while catching zero churners. The default random forest has the highest accuracy of any model (86.3%) but finds only 44% of churners, compared with 70% for the tuned forest (83.7% accuracy).
+2. **The unpruned tree overfits badly.** It scores 100% training accuracy but 77.7% on test data, with 46% churn recall. Cross-validated pruning raised churn recall to 78% and cut the generalization error from 0.223 to 0.010.
+3. **Ensembles give the best balance.** The tuned random forest has the best churn F1 at the default cutoff (0.64), and XGBoost has the best ROC AUC (0.871), just ahead of the two tuned forests (0.866 to 0.867).
+4. **Neural networks didn't beat the trees.** The three networks reach ROC AUC 0.860 to 0.863, just below the tuned forests and XGBoost, and their best churn F1 (0.60) is below the tuned forest (0.64). Adding one feature (`ZeroBalance`) reordered the three networks in an earlier run, so the differences between the architectures look like noise rather than real differences.
 5. **Nonlinear models beat linear ones.** The trees, ensembles, RBF SVM (ROC AUC 0.852), and neural networks all beat logistic regression (0.780 tuned) and Naive Bayes (0.757). Churn depends on the features in nonlinear ways: customers with 2 products churn at 7.6%, but those with 1 churn at 27.7% and those with 3 or 4 at 83% to 100%, a pattern a straight-line model can't represent.
 6. **What drives churn in this data.** Age and number of products matter most (shuffling either drops the weighted forest's ROC AUC by about 0.11 to 0.12), followed by activity, being in Germany, and balance. Credit score, salary, tenure, and credit card ownership barely matter, and L1 regularization set the last three (plus Spain) to exactly 0 in logistic regression. These are the features the models rely on, not proof of why customers leave.
-7. **Zero-balance customers churn less, but flagging them doesn't help the models.** 36% of customers have a balance of exactly 0, and they churn at 13.8% vs. 24.1% for everyone else. Adding a `ZeroBalance` flag changed churn F1 and ROC AUC by 0.02 or less for every tree and ensemble model, since a tree can already split `Balance` at 0.
-8. **The top models are statistically close.** The ROC AUCs of the top ten models (from bagging at 0.851 to the weighted forest at 0.865) fall within about 0.014 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
-9. **Speed isn't the deciding factor.** Every model trains in under 6 seconds and scores 2,000 customers in under a third of a second. Naive Bayes and logistic regression are fastest, the neural networks are slowest to train, and the SVM is slowest to predict (308 ms).
-10. **Model choice depends on the business cost.** If missing a churner is expensive, the tapered network (80% recall) or the post-pruned tree (78%) may be preferable, at the cost of more false alarms (precision 0.45). If retention outreach is expensive, the weighted random forest or bagging gives fewer false alarms (precision 0.61 to 0.63).
-11. **Tuning the decision cutoff helps the models that over-flag.** Each model's cutoff was chosen from 5-fold out-of-fold predictions on the training set to maximize churn F1, then applied once to the test set. Churn F1 rose most for the post-pruned tree (0.570 to 0.631), the neural networks (up to +0.06), and XGBoost (0.600 to 0.636), whose cutoffs moved up to 0.61 to 0.69 and traded recall for precision. The weighted random forest (cutoff 0.49) and bagging (0.46) barely changed, because their class weights had already put them near their best point, and logistic regression stayed at about 0.50. Seven models now sit between 0.62 and 0.64 churn F1, so tuning the cutoff confirms that no single model is a clear winner.
+7. **Zero-balance customers churn less, but flagging them doesn't help the models.** 36% of customers have a balance of exactly 0, and they churn at 13.8% vs. 24.1% for everyone else. In an earlier comparison, adding a `ZeroBalance` flag changed churn F1 and ROC AUC by 0.02 or less for every tree and ensemble model, and shuffling it changes the weighted forest's AUC by only 0.007, since a tree can already split `Balance` at 0.
+8. **The top models are statistically close.** The ROC AUCs of the top ten models (from the SVM and post-pruned tree at 0.852 to XGBoost at 0.871) fall within about 0.019 of each other, a gap that could come from random variation in a 2,000-customer test set. No single model is a clear winner.
+9. **Speed isn't the deciding factor.** Every model trains in under 5 seconds and scores 2,000 customers in under a quarter of a second. Naive Bayes and logistic regression are fastest, the neural networks are slowest to train, and the SVM is slowest to predict (224 ms). XGBoost has the best ROC AUC and is also one of the fastest models.
+10. **Model choice depends on the business cost.** If missing a churner is expensive, the tapered network (80% recall) or the post-pruned tree (78%) may be preferable, at the cost of more false alarms (precision 0.45). If retention outreach is expensive, a higher-precision model such as the weighted random forest (0.60) gives fewer false alarms.
+11. **Tuning the decision cutoff fixes lopsided operating points.** Each model's cutoff was chosen from 5-fold out-of-fold predictions on the training set to maximize churn F1, then applied once to the test set. Churn F1 rose most for the post-pruned tree (0.570 to 0.631), the deep network (0.588 to 0.644), the default random forest (0.565 to 0.610), and XGBoost (0.604 to 0.634). Over-flagging models moved their cutoff up (0.62 to 0.69) and the under-flagging default forest moved it down (0.32). The already balanced tuned forests and bagging changed by 0.009 or less, and logistic regression stayed at about 0.50. Seven models now sit between 0.62 and 0.64 churn F1, so tuning the cutoff confirms that no single model is a clear winner.
 
 ## Limitations and next steps
 
@@ -135,7 +137,7 @@ Test set: 2,000 customers, 407 of them churners.
 - Only two class weights have been compared (`"balanced"` and `{0: 1, 1: 3}`, on the random forest). Adding `class_weight` to the `GridSearchCV` grid (for example `[None, "balanced", "balanced_subsample", {0: 1, 1: 2}, {0: 1, 1: 3}, {0: 1, 1: 5}]`, scored on churn F1) would let cross-validation choose the weight.
 - The neural network architectures were compared on the test set rather than by cross-validation. A fair final choice would compare them on the validation split taken from the training set.
 - Results come from a single train/test split. Repeated or nested cross-validation would give confidence intervals for the comparisons.
-- Results depend on package versions. Rerunning the same code with newer pandas, scikit-learn and XGBoost changed several tree model results. Pinning the package versions would make reruns match.
+- Results depend on package versions. Running the same code with different scikit-learn and XGBoost versions changed several selected hyperparameters and results, and one scikit-learn version silently ignored the `l1_ratio` setting the logistic regression grid originally used (the grid now uses `penalty`). Neural network results also shift by about 0.01 between computers. Pinning the package versions would make reruns match.
 
 ## Run it
 
