@@ -16,7 +16,7 @@ Claude was used for parts of this assignment:
 - **Formatting graphs:** helping format the graphs in the notebook.
 - **Formatting this README:** organizing and formatting the write up, since there was a lot of data to transfer from the notebook into it.
 - **Choosing and implementing an improvement:** Claude was consulted on which model improvement technique would be most effective, recommended decision threshold tuning, and provided the suggested implementation used in the Decision Threshold Tuning section of the notebook. We reviewed the method and results.
-- **Reviewing the report:** used Claude to review the report and resolve any inconsistencies. Based on that review, Claude provided suggested implementations for the follow-up analyses (scaling inside cross-validation pipelines, validation-based neural network selection with multiple seeds, the ZeroBalance ablation, cost-based evaluation, and bootstrap confidence intervals). We reviewed the methods and results.
+- **Reviewing the report:** used Claude to review the report and resolve any inconsistencies. Based on that review, the AI suggested extra implementations (scaling inside cross-validation pipelines, validation-based neural network selection with multiple seeds, the ZeroBalance ablation, cost-based evaluation, and bootstrap confidence intervals), which we implemented with the guidance of AI. We reviewed the methods and results.
 - **Report:** drafting and editing the final report from the notebook results and the project check-in.
 
 ## Why this problem
